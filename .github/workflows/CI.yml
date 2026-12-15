@@ -1,124 +1,107 @@
-## 代码CI快速集成流水线，lint、fix、build
-
 name: CI
-## 触发条件
 on:
-  # 提PR到next分支触发CI
-  pull_request:
-    branches:
-      - next
-  push:
-    branches:
-      - next
-
-  # 手动触发部署
-  workflow_dispatch:
-
-  schedule:
-    - cron: "0 0 1 * *"
-
-# 环境变量
+  push: null
+  workflow_dispatch: null
 env:
-  #  阿里云仓库信息
   REGISTRY: registry.cn-hangzhou.aliyuncs.com
   UserName: 142vip
-
-
 jobs:
-  Base-Build:
-    name: "基础编译构建"
+  install-init:
+    name: "\u4F9D\u8D56\u5B89\u88C5\u521D\u59CB\u5316"
     runs-on: ubuntu-latest
-    ## 主库且拉取PR时触发
-    if: github.repository == '142vip/408CSFamily' &&  github.event_name == 'pull_request'
     permissions:
       actions: read
       pull-requests: read
-
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          # “最近更新时间” 等 git 日志相关信息，需要拉取全部提交记录
-          fetch-depth: 0
-
-      ## 安装PNPM
-      - name: PNPM Install
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
-
-      ## 安装Node环境
-      - name: Install Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: 18.18.0
-          ## 淘宝镜像加速
-          registry-url: 'https://registry.npmmirror.com'
-          ## 缓存
-          cache: 'pnpm'
-
-      ## 下载依赖，并执行初始化脚本：钩子函数、思维导图构建
-      - name: Install Dependencies
-        run: |
-          ./scripts/ci
-
-      - name: Code LintFix
-        run: |
-          ./scripts/lint --fix
-
-      - name: Build Site
-        run: |
-          ./scripts/bundle build
-
-      - name: Build Site With Proxy
-        run: |
-          ./scripts/bundle build_proxy
-
-  Build-Docker-Image:
-    name: "构建Docker镜像"
+    - name: Checkout Code
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Install Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: 18.18.0
+        registry-url: https://registry.npmmirror.com
+    - name: Install Dependencies
+      run: ./scripts/ci
+    - name: Cache Dependencies
+      uses: actions/cache@v3
+      with:
+        path: node_modules
+        key: ${{ runner.os }}-node_modules-${{ hashFiles('**/pnpm-lock.yaml') }}
+  Base-Build:
+    name: "\u57FA\u7840\u7F16\u8BD1\u6784\u5EFA"
     runs-on: ubuntu-latest
-    ## 主库且tag更新时执行
+    needs:
+    - install-init
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Restore Dependencies From Cache
+      uses: actions/cache@v3
+      with:
+        path: node_modules
+        key: ${{ runner.os }}-node_modules-${{ hashFiles('**/pnpm-lock.yaml') }}
+    - name: Code LintFix
+      run: './scripts/lint --fix
+
+        '
+    - name: Build Mark-Map
+      run: './scripts/mark-map
+
+        '
+    - name: Build Site
+      run: './scripts/bundle build
+
+        '
+    - name: Build Site With Proxy
+      run: './scripts/bundle build_proxy
+
+        '
+  Build-Docker-Image:
+    name: "\u6784\u5EFADocker\u955C\u50CF"
+    runs-on: ubuntu-latest
     if: github.repository == '142vip/408CSFamily' && startsWith(github.event.head_commit.message, 'chore(release):')
     permissions:
       actions: read
       pull-requests: read
-
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          # “最近更新时间” 等 git 日志相关信息，需要拉取全部提交记录
-          fetch-depth: 0
+    - name: Checkout Code
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    - name: Login Docker
+      run: 'docker version
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        echo "-----------Docker Login-----------"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        docker login \
 
-      - name: Login Docker
-        run: |
-          docker version
-          echo "-----------Docker Login-----------"
-          docker login \
-          --username=${{ env.UserName }} \
-          --password=${{ secrets.DOCKER_PASSWORD }} \
-          ${{env.REGISTRY}}
+        --username=${{ env.UserName }} \
 
-      - name: Install Dependencies
-        run: |
-          ./scripts/ci
+        --password=${{ secrets.DOCKER_PASSWORD }} \
 
-      ## 构建，支持domain
-      - name: Build To Dist
-        run: |
-          ./scripts/bundle build
+        ${{env.REGISTRY}}
 
-      ## 快速构建并推送
-      - name: Push Docker Image
-        run: |
-          ./scripts/bundle image_faster
+        '
+    - name: Install Dependencies
+      run: './scripts/ci
 
+        '
+    - name: Build To Dist
+      run: './scripts/bundle build
 
+        '
+    - name: Push Docker Image
+      run: './scripts/bundle image_faster
+
+        '
